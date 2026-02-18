@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": { "value": "eastus" },
+    "env": { "value": "dev" },
+    "resourceGroupName": { "value": "rg-url-monitor-dev" },
+    "namePrefix": { "value": "ogana" },
+    "alertWebhookUrl": { "value": "REPLACE_ME_WITH_TEAMS_OR_SLACK_WEBHOOK" },
+    "urlList": { "value": "https://www.microsoft.com,https://learn.microsoft.com" },
+    "latencyThresholdMs": { "value": 1500 }
+  }
+}
+

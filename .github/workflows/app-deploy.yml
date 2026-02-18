@@ -1,0 +1,61 @@
+name: Deploy Function App
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "function/**"
+      - ".github/workflows/app-deploy.yml"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    env:
+      # Keep env aligned to your default infra deployment
+      TARGET_ENV: dev
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Install zip
+        run: sudo apt-get update && sudo apt-get install -y zip
+
+      - name: Package Function
+        run: |
+          cd function
+          zip -r ../function.zip . -x "*.pyc" "__pycache__/*"
+
+      - name: Resolve Function App name from RG (Bicep output-friendly approach)
+        id: lookup
+        run: |
+          # If you used the default dev RG name in parameters, keep it here:
+          RG="rg-url-monitor-dev"
+          # Find first function app in the RG
+          FUNC=$(az functionapp list -g "$RG" --query "[0].name" -o tsv)
+          if [ -z "$FUNC" ]; then
+            echo "No Function App found in resource group $RG" >&2
+            exit 1
+          fi
+          echo "rg=$RG" >> $GITHUB_OUTPUT
+          echo "func=$FUNC" >> $GITHUB_OUTPUT
+          echo "Deploying to Function App: $FUNC"
+
+      - name: Deploy ZIP to Function App
+        run: |
+          az functionapp deployment source config-zip \
+            -g "${{ steps.lookup.outputs.rg }}" \
+            -n "${{ steps.lookup.outputs.func }}" \
+            --src function.zip

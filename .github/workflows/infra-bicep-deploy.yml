@@ -1,0 +1,54 @@
+name: Deploy Infra (Bicep)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment to deploy"
+        required: true
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - prod
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Set params + webhook
+        id: vars
+        run: |
+          ENV="${{ github.event.inputs.environment }}"
+          echo "env=$ENV" >> $GITHUB_OUTPUT
+          if [ "$ENV" = "prod" ]; then
+            echo "params=infra-bicep/main.parameters.prod.json" >> $GITHUB_OUTPUT
+            echo "webhook=${{ secrets.ALERT_WEBHOOK_URL_PROD }}" >> $GITHUB_OUTPUT
+          else
+            echo "params=infra-bicep/main.parameters.dev.json" >> $GITHUB_OUTPUT
+            echo "webhook=${{ secrets.ALERT_WEBHOOK_URL_DEV }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Deploy Bicep (subscription scope)
+        run: |
+          az deployment sub create \
+            --name "url-monitor-${{ steps.vars.outputs.env }}-${{ github.run_id }}" \
+            --location eastus \
+            --template-file infra-bicep/main.bicep \
+            --parameters @${{ steps.vars.outputs.params }} \
+            --parameters alertWebhookUrl="${{ steps.vars.outputs.webhook }}"
